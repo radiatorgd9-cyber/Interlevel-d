@@ -1,0 +1,26 @@
+[
+{
+        "id": 99999999,
+        "name": "Template Song",
+        "difficulty": "Template Difficulty",
+        "playstyle": "jumpstream",
+        "bpm": 222,
+        "time": 230,
+        "artist": "Template Artist",
+        "keys": 4,
+        "tags": ["Template Tag", "Template Tag 2"]
+    },
+    {
+        "id": 10000001,
+        "name": "Steroid Soda",
+        "difficulty": "lorem ipsum dolor sit amet",
+        "playstyle": "jack",
+        "mapper": "unknown mapper",
+        "bpm": 130,
+        "time": 490,
+        "artist": "unknown 8bit artist",
+        "keys": 4,
+        "tags": ["lorem", "cool", "fun"]
+    }
+
+]
