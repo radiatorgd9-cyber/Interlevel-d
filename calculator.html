@@ -5,75 +5,35 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>InterLevel Calculator</title>
 
-    <link rel="stylesheet" href="Style.css">
+    <link rel="stylesheet" href="../../Style.css">
     <script src="./calculatorjs.js" defer></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Audiowide&display=swap" rel="stylesheet">
 </head>
 
 <body>
 
-<div class="card">
+    <div id="page-content">
+        <div class="card">
 
-    <h1>InterLevel Calculator</h1>
-    <p class="subtitle">Estimate the difficulty value of a score.</p>
+            <h1>InterLevel Calculator</h1>
+            <p class="subtitle">Calculate YOUR Interlevel</p>
 
+            <div id="status-message" class="status-message" aria-live="polite"></div>
+            <div id="slotContainer" class="slot-grid"></div>
 
-    <!-- Map Search -->
-    <div class="field">
-        <label>Chart</label>
-        <input id="mapSearch" type="text" placeholder="Search map...">
-        <template id="suggestionTemplate">
-            <div class="suggestion"></div>
-        </template>
-        <div id="suggestions"></div>
+            <button id="calculate" type="button">
+                Calculate
+            </button>
+
+            <div class="result">
+                <span class="label">Interlevel</span>
+                <h2 id="level">--</h2>
+            </div>
+
+        </div>
     </div>
-
-
-    <!-- Chart info -->
-    <div id="mapInfo" class="result">
-
-        <p>Map: <span data-field="name">-</span></p>
-        <p>Artist: <span data-field="artist">-</span></p>
-        <p>Difficulty: <span data-field="difficulty">-</span></p>
-        <p>Playstyle: <span data-field="playstyle">-</span></p>
-        <p>Keys: <span data-field="keys">-</span></p>
-        <p>BPM: <span data-field="bpm">-</span></p>
-        <p>Length: <span data-field="time">-</span></p>
-
-    </div>
-
-
-    <!-- Player input -->
-    <div class="field">
-        <label>Rate</label>
-        <input id="rate" type="number" step="0.05" value="1">
-    </div>
-
-
-    <div class="field">
-        <label>Accuracy (%)</label>
-        <input id="acc" type="number" step="0.01" value="98.5">
-    </div>
-
-
-    <button id="calculate">
-        Calculate
-    </button>
-
-
-    <div class="result">
-
-        <span class="label">
-            InterLevel
-        </span>
-
-        <h2 id="level">
-            0.00
-        </h2>
-
-    </div>
-
-
-</div>
 
 </body>
 </html>

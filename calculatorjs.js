@@ -1,68 +1,212 @@
 let maps = [];
 let playstyles = {};
-let selectedMap = null;
+let slotDefinitions = [];
 let dataLoaded = false;
-let dataError = "";
 
-const rateInput = document.getElementById("rate");
-const accInput = document.getElementById("acc");
 const level = document.getElementById("level");
-const searchInput = document.getElementById("mapSearch");
-const suggestions = document.getElementById("suggestions");
-const suggestionTemplate = document.getElementById("suggestionTemplate");
-const mapInfoFields = Array.from(document.querySelectorAll("#mapInfo [data-field]"));
+const slotContainer = document.getElementById("slotContainer");
 
-async function loadData() {
-    try {
-        const [chartsResponse, playstylesResponse] = await Promise.all([
-            fetch("./charts.json"),
-            fetch("./playstyles.json")
-        ]);
+const ACCURACY_EXPONENT = 1.2;
+const FINAL_MULTIPLIER = 0.5;
 
-        if (!chartsResponse.ok) throw new Error("charts.json could not be loaded");
-        if (!playstylesResponse.ok) throw new Error("playstyles.json could not be loaded");
+slotDefinitions = buildSlotDefinitions();
+renderSlots();
 
-        const chartsData = await chartsResponse.json();
-        const playstylesData = await playstylesResponse.json();
-
-        maps = Array.isArray(chartsData) ? chartsData : [];
-        playstyles = Object.fromEntries(
-            Object.entries(playstylesData).map(([key, value]) => [String(key).toLowerCase(), value])
-        );
-
-        dataLoaded = true;
-        dataError = "";
-        updateSuggestions();
-    } catch (error) {
-        console.error("Failed to load calculator data:", error);
-        dataLoaded = false;
-        dataError = "Unable to load chart data. Please refresh the page or run a local server.";
-        suggestions.innerHTML = "";
-        suggestions.style.display = "block";
-        suggestions.innerHTML = `<div class="suggestion">${dataError}</div>`;
-    }
+function formatPlaystyle(value) {
+    return String(value || "-")
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(" ");
 }
 
-function updateSuggestions(query = searchInput.value) {
+function normalizePattern(value) {
+    return String(value || "")
+        .trim()
+        .toLowerCase();
+}
+
+function getMapPatterns(map) {
+    if (Array.isArray(map?.patterns) && map.patterns.length) {
+        return map.patterns.map(normalizePattern).filter(Boolean);
+    }
+
+    if (map?.playstyle) {
+        return [normalizePattern(map.playstyle)];
+    }
+
+    return [];
+}
+
+function buildSlotDefinitions() {
+    const fixedPatterns = ["stream", "jumpstream", "jack", "handstream"];
+    return fixedPatterns.map((pattern) => ({
+        id: pattern,
+        pattern,
+        selectedMap: null,
+        rate: 1,
+        accuracy: 100,
+        searchValue: ""
+    }));
+}
+
+function renderSlots() {
+    if (!slotContainer) return;
+
+    slotContainer.innerHTML = slotDefinitions.map((slot) => `
+        <div class="slot-card" data-slot-id="${slot.id}">
+            <button type="button" class="slot-header-btn" data-slot-id="${slot.id}">
+                <span class="slot-header-title">${formatPlaystyle(slot.pattern)}</span>
+                <span class="slot-header-state">Waiting</span>
+            </button>
+
+            <div class="slot-search-wrap">
+                <input type="text" class="slot-search" placeholder="Search ${formatPlaystyle(slot.pattern)}..." autocomplete="off">
+                <div class="slot-suggestions suggestions" aria-live="polite"></div>
+            </div>
+
+            <div class="slot-selected">
+                <span class="slot-empty">No song selected</span>
+            </div>
+
+            <div class="slot-input-row">
+                <div class="field field-inline">
+                    <label>Rate</label>
+                    <input type="number" class="slot-rate" step="0.05" value="${slot.rate}">
+                </div>
+                <div class="field field-inline">
+                    <label>Accuracy</label>
+                    <input type="number" class="slot-acc" step="0.01" value="${slot.accuracy}">
+                </div>
+            </div>
+
+        </div>
+    `).join("");
+
+    slotDefinitions.forEach((slot) => {
+        const card = slotContainer.querySelector(`[data-slot-id="${slot.id}"]`);
+        if (!card) return;
+
+        slot.card = card;
+        slot.searchInput = card.querySelector(".slot-search");
+        slot.suggestions = card.querySelector(".slot-suggestions");
+        slot.selectedDisplay = card.querySelector(".slot-selected");
+        slot.rateInput = card.querySelector(".slot-rate");
+        slot.accInput = card.querySelector(".slot-acc");
+        slot.headerButton = card.querySelector(".slot-header-btn");
+
+        slot.searchInput.addEventListener("input", (event) => {
+            slot.searchValue = event.target.value;
+            updateSuggestions(slot);
+        });
+
+        slot.searchInput.addEventListener("focus", () => updateSuggestions(slot));
+
+        slot.rateInput.addEventListener("input", () => {
+            slot.rate = Number(slot.rateInput.value) || 1;
+        });
+
+        slot.accInput.addEventListener("input", () => {
+            slot.accuracy = Number(slot.accInput.value) || 98.5;
+        });
+
+        slot.headerButton.addEventListener("click", () => {
+            if (slot.selectedMap) {
+                clearSelection(slot);
+            } else {
+                slot.searchInput.focus();
+                updateSuggestions(slot);
+            }
+        });
+
+        slot.searchInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                calculate();
+            }
+        });
+
+        slot.rateInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                calculate();
+            }
+        });
+
+        slot.accInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                calculate();
+            }
+        });
+
+        renderSlot(slot);
+    });
+}
+
+function renderSlot(slot) {
+    const card = slot.card;
+    if (!card) return;
+
+    card.classList.toggle("is-selected", Boolean(slot.selectedMap));
+
+    if (slot.selectedMap) {
+        slot.selectedDisplay.innerHTML = `
+            <div class="slot-song-title">${slot.selectedMap.name}</div>
+            <div class="slot-song-artist">${slot.selectedMap.artist || "-"}</div>
+            <div class="slot-meta-row">
+                <div class="slot-meta-box">
+                    <span>Difficulty</span>
+                    <strong>${slot.selectedMap.difficulty || "-"}</strong>
+                </div>
+                <div class="slot-meta-box">
+                    <span>BPM</span>
+                    <strong>${slot.selectedMap.bpm ?? "-"}</strong>
+                </div>
+            </div>
+            <div class="slot-mapper">${slot.selectedMap.mapper || "-"}</div>
+        `;
+        slot.searchInput.value = slot.selectedMap.name || "";
+    } else {
+        slot.selectedDisplay.innerHTML = '<span class="slot-empty">No song selected</span>';
+        slot.searchInput.value = slot.searchValue || "";
+    }
+
+    const headerState = slot.selectedMap ? "Deselect" : "Select";
+    slot.headerButton.querySelector(".slot-header-state").textContent = headerState;
+    slot.headerButton.classList.toggle("is-selected", Boolean(slot.selectedMap));
+    slot.rateInput.value = slot.rate;
+    slot.accInput.value = slot.accuracy;
+}
+
+function isMapAssignedElsewhere(map, currentSlotId) {
+    return slotDefinitions.some((slot) => slot.id !== currentSlotId && slot.selectedMap?.id === map.id);
+}
+
+function updateSuggestions(slot, query = slot.searchInput.value) {
     if (!dataLoaded) {
-        suggestions.innerHTML = `<div class="suggestion">${dataError}</div>`;
-        suggestions.style.display = "block";
+        slot.suggestions.innerHTML = '<div class="suggestion">Loading data...</div>';
+        slot.suggestions.style.display = "block";
+        slot.suggestions.classList.add("is-open");
         return;
     }
 
     const searchTerm = query.trim().toLowerCase();
-    suggestions.innerHTML = "";
+    slot.suggestions.innerHTML = "";
 
-    if (!searchTerm) {
-        suggestions.style.display = "none";
-        return;
-    }
+    const availableMaps = maps.filter((map) => {
+        const patterns = getMapPatterns(map);
+        const matchesPattern = patterns.includes(slot.pattern);
+        const notUsedElsewhere = !isMapAssignedElsewhere(map, slot.id);
+        return matchesPattern && notUsedElsewhere;
+    });
 
-    const filteredMaps = maps.filter((map) => {
+    const filteredMaps = availableMaps.filter((map) => {
         const searchableText = [
             map.name,
             map.difficulty,
             map.artist,
+            map.mapper,
             ...(map.tags || [])
         ]
             .filter(Boolean)
@@ -72,86 +216,120 @@ function updateSuggestions(query = searchInput.value) {
         return searchableText.includes(searchTerm);
     });
 
+    if (!searchTerm) {
+        slot.suggestions.style.display = "none";
+        slot.suggestions.classList.remove("is-open");
+        return;
+    }
+
     if (!filteredMaps.length) {
-        suggestions.innerHTML = '<div class="suggestion">No maps found</div>';
-        suggestions.style.display = "block";
+        slot.suggestions.innerHTML = '<div class="suggestion">No maps found</div>';
+        slot.suggestions.style.display = "block";
+        slot.suggestions.classList.add("is-open");
         return;
     }
 
     filteredMaps.slice(0, 5).forEach((map) => {
-        const suggestion = suggestionTemplate.content.firstElementChild.cloneNode(true);
+        const suggestion = document.createElement("button");
+        suggestion.type = "button";
+        suggestion.className = "suggestion";
         suggestion.textContent = `${map.name} — ${map.difficulty}`;
-        suggestion.addEventListener("click", () => selectMap(map));
-        suggestions.appendChild(suggestion);
+        suggestion.addEventListener("click", () => selectSlotMap(slot, map));
+        slot.suggestions.appendChild(suggestion);
     });
 
-    suggestions.style.display = "block";
+    slot.suggestions.style.display = "block";
+    slot.suggestions.classList.add("is-open");
 }
 
-function renderMapInfo(map) {
-    const values = {
-        name: map.name || "-",
-        artist: map.artist || "-",
-        difficulty: map.difficulty || "-",
-        playstyle: map.playstyle || "-",
-        keys: map.keys ?? "-",
-        bpm: map.bpm ?? "-",
-        time: map.time ?? "-"
-    };
-
-    mapInfoFields.forEach((field) => {
-        const fieldName = field.dataset.field;
-        field.textContent = values[fieldName] ?? "-";
-    });
+function selectSlotMap(slot, map) {
+    slot.selectedMap = map;
+    slot.searchValue = map.name || "";
+    slot.suggestions.innerHTML = "";
+    slot.suggestions.style.display = "none";
+    slot.suggestions.classList.remove("is-open");
+    renderSlot(slot);
 }
 
-function selectMap(map) {
-    selectedMap = map;
-    searchInput.value = `${map.name} — ${map.difficulty}`;
-    suggestions.innerHTML = "";
-    suggestions.style.display = "none";
-
-    renderMapInfo(map);
-    level.textContent = "0.00";
+function clearSelection(slot) {
+    slot.selectedMap = null;
+    slot.searchValue = "";
+    renderSlot(slot);
 }
 
-searchInput.addEventListener("input", (event) => updateSuggestions(event.target.value));
+async function loadData() {
+    try {
+        const baseUrl = new URL("./", window.location.href);
+        const [selectedImportResponse, playstylesResponse] = await Promise.all([
+            fetch(new URL("selected_import.json", baseUrl)),
+            fetch(new URL("playstyles.json", baseUrl))
+        ]);
+
+        const selectedImportData = await selectedImportResponse.json();
+        const playstylesData = await playstylesResponse.json();
+
+        maps = Array.isArray(selectedImportData) ? selectedImportData : [];
+        playstyles = Object.fromEntries(
+            Object.entries(playstylesData).map(([key, value]) => [String(key).toLowerCase(), value])
+        );
+
+        slotDefinitions = buildSlotDefinitions();
+        dataLoaded = true;
+        renderSlots();
+    } catch (error) {
+        console.error("Failed to load calculator data:", error);
+        dataLoaded = false;
+    }
+}
 
 document.getElementById("calculate").addEventListener("click", calculate);
 
 document.addEventListener("click", (event) => {
-    if (!event.target.closest(".field")) {
-        suggestions.style.display = "none";
+    if (!event.target.closest(".slot-card")) {
+        slotDefinitions.forEach((slot) => {
+            slot.suggestions.style.display = "none";
+            slot.suggestions.classList.remove("is-open");
+        });
     }
 });
 
 function calculate() {
     if (!dataLoaded) {
-        level.textContent = "Data unavailable";
+        level.textContent = "--";
         return;
     }
 
-    if (!selectedMap) {
-        level.textContent = "Select a map";
+    const incompleteSlot = slotDefinitions.find((slot) => !slot.selectedMap);
+    if (incompleteSlot) {
+        level.textContent = "--";
         return;
     }
 
-    const rate = Number(rateInput.value);
-    const accuracy = Number(accInput.value) / 100;
-    const normalizedPlaystyle = String(selectedMap.playstyle || "").toLowerCase();
-    const multiplier = playstyles[normalizedPlaystyle];
+    let total = 0;
 
-    if (!multiplier) {
-        level.textContent = "Unsupported playstyle";
-        return;
+    for (const slot of slotDefinitions) {
+        const bpm = Number(slot.selectedMap.bpm);
+        const rate = Number(slot.rateInput.value);
+        const accuracy = Number(slot.accInput.value);
+
+        const normalizedPattern = normalizePattern(slot.selectedMap.playstyle || slot.pattern);
+        const multiplier = playstyles[normalizedPattern];
+
+        if (!multiplier) {
+            level.textContent = "--";
+            return;
+        }
+
+        const effectiveBpm = bpm * rate * multiplier;
+
+        total +=
+            effectiveBpm +
+            accuracy * Math.pow(effectiveBpm / 100, 1.2);
     }
 
-    const result =
-        (multiplier * selectedMap.time) / 100 +
-        ((selectedMap.bpm / 100) * (rate / 2)) +
-        multiplier * Math.pow(accuracy, 5);
+    const interlevel = total * 0.5;
 
-    level.textContent = result.toFixed(2);
+    level.textContent = interlevel.toFixed(2);
 }
 
 loadData();

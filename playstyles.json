@@ -1,9 +1,6 @@
 {
-    "Stream": 14,
-    "Jumpstream": 18,
-    "Handstream": 20,
-    "Chordstream": 23,
-    "Stamina": 25,
-    "Jack": 28,
-    "Technical": 30
+    "stream": 1.000,
+    "jumpstream": 1.172,
+    "handstream": 1.259,
+    "jack": 1.417
 }
